@@ -1,0 +1,151 @@
+PHASE 1: Data + Model (6 hrs)
+Hours 1-2: Data Prep
+Download Kaggle brain tumor dataset
+EDA: Check CT vs MRI counts, quality, class distribution
+Pick modality with more/cleaner samples (document why)
+70/15/15 stratified split → save indices to JSON
+Hash files, check for duplicates, document any found
+Note class distribution for later
+Hours 2-4: Training
+timm + EfficientNet-B0
+Freeze backbone → train head (3 epochs) → unfreeze last block (2 epochs)
+Track: ROC-AUC, F1, precision, recall, confusion matrix
+Save test predictions to CSV
+Hours 4-6: Evaluation Doc
+Create evaluation.md:
+Metrics table (all 5 metrics)
+Confusion matrix plot
+Split strategy + leakage mitigation (duplicates removed)
+Confidence thresholds tied to class distribution: "Dataset is 60/40. High=0.85 because false negatives costlier. Below 0.65 → human review."
+Modality choice justification: "Picked MRI: 623 samples vs 412 CT, better contrast"
+Save model_v0.1.0.pt
+Create model card (version, date, dataset, metrics)
+PHASE 2: Backend (4 hrs)
+Hours 1-2.5: FastAPI Core
+POST /predict:
+Capture original_filename = file.filename ← don't forget
+Validate: file type (JPEG/PNG only), size (<10MB), decode errors
+Return helpful errors: "Image decode failed. Upload JPEG/PNG under 10MB"
+Measure inference time: start = time.time() → inference_time_ms = int((time.time()-start)*1000)
+Return JSON: predicted_label, tumor_probability, confidence (high/medium/low), requires_human_review (true if <0.65), model_version, inference_time_ms, timestamp
+Hours 2.5-3.5: Audit System
+SQLite table with:
+id, user_id (default 'mock_user'), image_filename, image_hash, timestamp, model_version, predicted_label, tumor_probability, confidence, requires_human_review, inference_time_ms
+Store filename AND hash in /predict
+GET /history → last 50 inferences
+GET /audit/{id} → full detail (all fields)
+Hours 3.5-4: Test Error Paths
+Test: corrupt image, wrong format, huge file
+Verify audit log writes correctly
+PHASE 3: Frontend (3.5 hrs)
+Hours 1-2: Upload + Results UI
+Next.js/React: image upload + preview
+Call /predict, handle loading state
+Results card:
+BIG RED DISCLAIMER at top: "Research prototype. NOT for clinical use. NOT a diagnosis. Consult medical professional."
+Predicted label + probability bar (visual)
+Confidence badge: green (high) / yellow (medium) / red (low)
+If requires_human_review: true → red warning banner
+Model version + timestamp at bottom
+Hours 2-3: History Page
+Fetch /history, render table: timestamp, prediction, confidence, review flag
+Add onClick handler to each row:
+const handleRowClick = async (id) => {
+  const res = await fetch(`/audit/${id}`);
+  const detail = await res.json();
+  // Show in modal or navigate to detail page
+}
+Detail view shows: filename, hash, full prediction, model version, inference time
+Hour 3-3.5: Language Audit
+Remove: "diagnosis", "detected", "confirmed"
+Use only: "prediction", "suggests", "flagged", "may indicate"
+Scan every UI string
+PHASE 4: Documentation (2.5 hrs)
+Hour 1: README
+Setup Instructions:
+Step-by-step commands (pip install, npm install, run commands)
+Architecture:
+ASCII diagram: Frontend (Next.js) → API (FastAPI) → Model (EfficientNet-B0) + DB (SQLite)
+Assumptions:
+Single modality (MRI or CT, document which and why)
+Small dataset, no external validation
+Local demo only
+Limitations:
+Prototype only, not clinically validated
+Modality shift risk (trained on one dataset)
+Small test set
+No DICOM support
+Tradeoffs:
+"Simple confidence bands vs calibration (time constraint)"
+"SQLite vs Postgres (local demo)"
+"EfficientNet-B0 vs larger model (speed vs 2% accuracy)"
+Modality Choice:
+"Selected MRI: 623 samples vs 412 CT, better soft tissue contrast, fewer artifacts"
+"Production would need separate models per modality or modality detection routing"
+Next Steps:
+"Production needs: calibration, external validation, RBAC, model monitoring, DICOM support"
+Hour 1.5: Integration Test
+Run backend + frontend together
+Full flow: upload → predict → history → click row → detail view
+Fix any bugs
+Hour 2: Demo Video Prep
+Script (5-7 min):
+0:00-0:30 — Intro: "Built brain tumor classification prototype"
+0:30-2:00 — Upload image, show prediction, explain UI (disclaimer, confidence badge)
+2:00-3:30 — History page, click row → show detail view with filename/full data
+3:30-5:00 — Show code (confidence logic or disclaimer component), explain ONE tradeoff: "Picked threshold bands over calibration because..."
+5:00-5:30 — Limitations + next steps
+Do ONE dry run
+PHASE 5: Ship (1 hr)
+Record demo (Loom/OBS), follow script
+Show code briefly (proves ownership)
+Push to GitHub (public repo)
+Submit: repo link, demo video, README, evaluation.md
+BUILD CHECKLIST (Check Off While Coding)
+Backend:
+ /predict captures file.filename
+ /predict stores filename + hash in DB
+ /predict measures inference_time_ms
+ /predict returns all required JSON fields
+ Audit table has: user_id, image_filename, image_hash, inference_time_ms
+ GET /history works
+ GET /audit/{id} returns all fields including filename
+Frontend:
+ Upload works, preview shows
+ Disclaimer is BIG and RED at top
+ Confidence badge color-coded (green/yellow/red)
+ Warning banner if requires_human_review: true
+ History page shows table
+ Row onClick handler calls /audit/{id}
+ Detail view displays all audit fields
+ Zero medical language (diagnosis, detected, etc.)
+Docs:
+ README: setup, architecture, assumptions, limitations, tradeoffs, modality choice
+ evaluation.md: metrics, confusion matrix, split strategy, confidence justification, modality justification
+ Model card: version, date, dataset, metrics
+Demo:
+ Full flow tested end-to-end
+ Demo script written (5-7 min)
+ Show code snippet in demo
+ Explain one tradeoff
+MUST-HAVES (Fail Without):
+✅ Audit log with user_id, image_filename, inference_time_ms
+✅ /history AND /audit/{id} endpoints working
+✅ Frontend detail view calls /audit/{id} on click
+✅ requires_human_review logic (threshold < 0.65)
+✅ BIG disclaimer in UI
+✅ ROC-AUC + F1 + precision/recall in evaluation.md
+✅ README with limitations + tradeoffs + modality justification
+HIRE-ME SIGNALS:
+🔥 Confidence thresholds justified with YOUR dataset's class distribution
+🔥 Modality choice justified with sample counts + quality assessment
+🔥 Error messages helpful, not generic
+🔥 Zero medical claims in UI
+🔥 README "Next Steps" shows production thinking
+🔥 Demo: show code + explain tradeoff = proves ownership
+DON'T WASTE TIME ON:
+❌ High accuracy (they don't care)
+❌ Grad-CAM (nice-to-have, skip)
+❌ Both CT and MRI (pick one)
+❌ Docker if it slows you down
+Now execute. No more planning. Build, ship, get hired. 💪
